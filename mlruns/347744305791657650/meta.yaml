@@ -1,0 +1,9 @@
+artifact_location: file:///C:/Users/91911/OneDrive/Desktop/hello%20world/mlruns/347744305791657650
+creation_time: 1797515189044
+effective_trace_archival_retention: null
+experiment_id: '347744305791657650'
+last_update_time: 1797515189044
+lifecycle_stage: active
+name: connect4-nn
+trace_location: null
+workspace: default

@@ -22,7 +22,6 @@ from engine import (
     new_board,
     other_player,
 )
-from mlops.nn_player import load_model, nn_player_from_model
 from players import heuristic_player, make_minimax_player, mcts_player, random_player
 from tournament import wilson_ci
 
@@ -41,6 +40,8 @@ BOT_CHOICES = [
 @st.cache_resource
 def get_cached_nn_model(model_path: str):
     """Load Connect4Net once and cache it across Streamlit reruns."""
+    from mlops.nn_player import load_model
+
     return load_model(model_path)
 
 
@@ -57,9 +58,14 @@ def _build_bot(
                 None,
                 f"Model file `{MODEL_PATH}` not found. Run `python -m mlops.train` first.",
             )
-        model = get_cached_nn_model(str(MODEL_PATH))
-        mode = "hybrid" if kind == "Neural Net (hybrid)" else "policy"
-        return nn_player_from_model(model, mode=mode, depth=nn_depth), None
+        try:
+            from mlops.nn_player import nn_player_from_model
+
+            model = get_cached_nn_model(str(MODEL_PATH))
+            mode = "hybrid" if kind == "Neural Net (hybrid)" else "policy"
+            return nn_player_from_model(model, mode=mode, depth=nn_depth), None
+        except ImportError as exc:
+            return None, f"PyTorch is required for Neural Net bots ({exc})."
     if kind == "Random":
         return random_player, None
     if kind == "Heuristic":

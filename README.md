@@ -1,6 +1,8 @@
 # Connect-4 AI Arena
 
-A Connect-4 game engine, AI player suite, round-robin tournament harness, and interactive CLI written in plain Python 3.10+.
+> **Note:** This is a **vibe-coded project** — built iteratively through AI-assisted prompting, testing, and live experimentation.
+
+A Connect-4 game engine, AI player suite, round-robin tournament harness, MLOps neural pipeline, and Streamlit arcade web app written in Python 3.10+.
 
 ## Installation
 
@@ -24,6 +26,8 @@ pip install numpy matplotlib pytest
 - [play.py](play.py): Interactive CLI to play against any AI and difficulty level.
 - [tests/](tests/): `pytest` test suite covering engine rules, AI tactics/equivalence, tournament statistics, and CLI input handling.
 - [results/](results/): Generated tournament data (`games.csv`, `standings.csv`, and PNG charts when `matplotlib` is installed).
+- [BOTS_EXPLAINED.md](BOTS_EXPLAINED.md): Full, plain-language technical guide to how every bot, parameter, search algorithm, and neural network mode works.
+- [MLOPS_README.md](MLOPS_README.md): MLOps pipeline guide (`data_gen -> train -> MLflow -> evaluate -> streamlit_main.py`).
 - [REPORT.md](REPORT.md): 3-page analysis report based on `results/`.
 - [NOTES.md](NOTES.md): Design and environment notes.
 

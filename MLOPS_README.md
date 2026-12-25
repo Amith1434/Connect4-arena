@@ -1,5 +1,7 @@
 # Connect-4 MLOps Pipeline
 
+**Live App:** [Connect-4 Arcade & Bot Arena](https://amith1434-connect4-arena-streamlit-main-3rm6bj.streamlit.app/) ([Bot Arena](https://amith1434-connect4-arena-streamlit-main-3rm6bj.streamlit.app/pages_arena))
+
 This document describes the MLOps extension for **Connect4-arena**, built without modifying any existing core files (`engine.py`, `players.py`, `tournament.py`, `play.py`, `app.py`).
 
 ## Pipeline Architecture

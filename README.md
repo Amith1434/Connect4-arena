@@ -2,6 +2,8 @@
 
 > **Note:** This is a **vibe-coded project** — built iteratively through AI-assisted prompting, testing, and live experimentation.
 
+**Live App:** [Connect-4 Arcade & Bot Arena](https://amith1434-connect4-arena-streamlit-main-3rm6bj.streamlit.app/) ([Bot Arena direct link](https://amith1434-connect4-arena-streamlit-main-3rm6bj.streamlit.app/pages_arena))
+
 A Connect-4 game engine, AI player suite, round-robin tournament harness, MLOps neural pipeline, and Streamlit arcade web app written in Python 3.10+.
 
 ## Installation

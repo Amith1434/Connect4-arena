@@ -1,4 +1,4 @@
-"""PyTorch CNN model and board encoding for Connect-4."""
+"""PyTorch residual CNN model and board encoding for Connect-4."""
 
 from __future__ import annotations
 
@@ -27,29 +27,47 @@ def encode_batch(boards: np.ndarray, players: np.ndarray) -> np.ndarray:
     )
 
 
-class Connect4Net(nn.Module):
-    """Lightweight CPU-friendly CNN with policy (7 logits) and value (-1..1) heads."""
+class _ResBlock(nn.Module):
+    """Residual 3x3 convolutional block with BatchNorm and spatial dropout."""
 
-    def __init__(self, channels: int = 64) -> None:
-        """Initialize convolutional trunk, policy head, and value head."""
+    def __init__(self, channels: int, dropout: float = 0.1) -> None:
+        """Initialize two 3x3 conv layers with a residual skip connection."""
         super().__init__()
-        self.trunk = nn.Sequential(
-            nn.Conv2d(3, channels, kernel_size=3, padding=1),
+        self.block = nn.Sequential(
+            nn.Conv2d(channels, channels, kernel_size=3, padding=1, bias=False),
             nn.BatchNorm2d(channels),
             nn.ReLU(inplace=True),
-            nn.Conv2d(channels, channels, kernel_size=3, padding=1),
+            nn.Dropout2d(dropout),
+            nn.Conv2d(channels, channels, kernel_size=3, padding=1, bias=False),
             nn.BatchNorm2d(channels),
-            nn.ReLU(inplace=True),
-            nn.Conv2d(channels, channels, kernel_size=3, padding=1),
+        )
+        self.relu = nn.ReLU(inplace=True)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Apply residual block and ReLU activation."""
+        return self.relu(x + self.block(x))
+
+
+class Connect4Net(nn.Module):
+    """CPU-friendly residual CNN with policy (7 logits) and value (-1..1) heads."""
+
+    def __init__(self, channels: int = 64, dropout: float = 0.1) -> None:
+        """Initialize residual trunk, policy head, and value head."""
+        super().__init__()
+        self.stem = nn.Sequential(
+            nn.Conv2d(3, channels, kernel_size=3, padding=1, bias=False),
             nn.BatchNorm2d(channels),
             nn.ReLU(inplace=True),
         )
+        self.res1 = _ResBlock(channels, dropout=dropout)
+        self.res2 = _ResBlock(channels, dropout=dropout)
         self.policy_head = nn.Sequential(
             nn.Conv2d(channels, 16, kernel_size=1),
             nn.ReLU(inplace=True),
             nn.Flatten(),
             nn.Linear(16 * ROWS * COLS, 64),
             nn.ReLU(inplace=True),
+            nn.Dropout(dropout),
             nn.Linear(64, COLS),
         )
         self.value_head = nn.Sequential(
@@ -58,13 +76,14 @@ class Connect4Net(nn.Module):
             nn.Flatten(),
             nn.Linear(8 * ROWS * COLS, 64),
             nn.ReLU(inplace=True),
+            nn.Dropout(dropout),
             nn.Linear(64, 1),
             nn.Tanh(),
         )
 
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """Return (policy_logits [B, 7], value [B, 1] in [-1, 1])."""
-        feat = self.trunk(x)
+        feat = self.res2(self.res1(self.stem(x)))
         policy = self.policy_head(feat)
         value = self.value_head(feat)
         return policy, value

@@ -1,0 +1,93 @@
+{
+  "model_path": "models\\connect4_net.pt",
+  "games_per_opponent": 6,
+  "threshold": 0.0,
+  "modes": {
+    "policy": {
+      "random": {
+        "games": 6,
+        "wins": 6,
+        "draws": 0,
+        "losses": 0,
+        "win_rate": 1.0,
+        "ci_low": 0.6097,
+        "ci_high": 1.0,
+        "avg_moves": 15.5
+      },
+      "heuristic": {
+        "games": 6,
+        "wins": 4,
+        "draws": 0,
+        "losses": 2,
+        "win_rate": 0.6667,
+        "ci_low": 0.3,
+        "ci_high": 0.9032,
+        "avg_moves": 21.5
+      },
+      "ab-d5": {
+        "games": 6,
+        "wins": 2,
+        "draws": 0,
+        "losses": 4,
+        "win_rate": 0.3333,
+        "ci_low": 0.0968,
+        "ci_high": 0.7,
+        "avg_moves": 27.17
+      },
+      "mcts-1000": {
+        "games": 6,
+        "wins": 0,
+        "draws": 0,
+        "losses": 6,
+        "win_rate": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.3903,
+        "avg_moves": 24.83
+      }
+    },
+    "hybrid": {
+      "random": {
+        "games": 6,
+        "wins": 6,
+        "draws": 0,
+        "losses": 0,
+        "win_rate": 1.0,
+        "ci_low": 0.6097,
+        "ci_high": 1.0,
+        "avg_moves": 11.5
+      },
+      "heuristic": {
+        "games": 6,
+        "wins": 1,
+        "draws": 0,
+        "losses": 5,
+        "win_rate": 0.1667,
+        "ci_low": 0.0301,
+        "ci_high": 0.5635,
+        "avg_moves": 16.67
+      },
+      "ab-d5": {
+        "games": 6,
+        "wins": 0,
+        "draws": 0,
+        "losses": 6,
+        "win_rate": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.3903,
+        "avg_moves": 20.5
+      },
+      "mcts-1000": {
+        "games": 6,
+        "wins": 0,
+        "draws": 0,
+        "losses": 6,
+        "win_rate": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.3903,
+        "avg_moves": 29.5
+      }
+    }
+  },
+  "primary_mode": "hybrid",
+  "passed_threshold": true
+}

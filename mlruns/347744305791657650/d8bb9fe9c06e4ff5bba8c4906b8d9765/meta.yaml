@@ -1,0 +1,14 @@
+artifact_uri: file:///C:/Users/91911/OneDrive/Desktop/hello%20world/mlruns/347744305791657650/d8bb9fe9c06e4ff5bba8c4906b8d9765/artifacts
+end_time: 1798450263458
+entry_point_name: ''
+experiment_id: '347744305791657650'
+lifecycle_stage: active
+run_id: d8bb9fe9c06e4ff5bba8c4906b8d9765
+run_name: connect4_resnet
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1798441466432
+status: 3
+tags: []
+user_id: '91911'

@@ -26,8 +26,24 @@ from players import make_minimax_player, mcts_player
 DEFAULT_OUT = Path("data") / "connect4_dataset.npz"
 
 
-def _make_matchup_players(matchup_id: int):
-    """Return (p1_fn, p2_fn) for a given matchup index."""
+def _make_matchup_players(matchup_id: int, teachers: str = "mixed"):
+    """Return (p1_fn, p2_fn) for a given matchup index and teacher set."""
+    if teachers == "fast":
+        kind = matchup_id % 3
+        if kind == 0:
+            return make_minimax_player(depth=3), make_minimax_player(depth=3)
+        if kind == 1:
+            return make_minimax_player(depth=3), mcts_player(n_sims=300)
+        return mcts_player(n_sims=300), make_minimax_player(depth=3)
+
+    if teachers == "ab":
+        kind = matchup_id % 3
+        if kind == 0:
+            return make_minimax_player(depth=5), make_minimax_player(depth=5)
+        if kind == 1:
+            return make_minimax_player(depth=5), make_minimax_player(depth=4)
+        return make_minimax_player(depth=4), make_minimax_player(depth=5)
+
     kind = matchup_id % 3
     if kind == 0:
         return make_minimax_player(depth=5), make_minimax_player(depth=5)
@@ -36,18 +52,18 @@ def _make_matchup_players(matchup_id: int):
     return mcts_player(n_sims=1000), make_minimax_player(depth=5)
 
 
-def _simulate_single_game(args: tuple[int, int]) -> tuple[list[np.ndarray], list[int], list[int], int]:
+def _simulate_single_game(args: tuple[int, int, str]) -> tuple[list[np.ndarray], list[int], list[int], int]:
     """Play one self-contained game with a fixed seed and return trajectory."""
-    game_idx, seed = args
+    game_idx, seed, teachers = args
     rng = random.Random(seed)
     random.seed(seed)
 
-    p1_fn, p2_fn = _make_matchup_players(game_idx)
+    p1_fn, p2_fn = _make_matchup_players(game_idx, teachers=teachers)
     players = {PLAYER_1: p1_fn, PLAYER_2: p2_fn}
 
     board = new_board()
     current = PLAYER_1
-    random_openings = rng.randint(1, 4)
+    random_openings = rng.randint(1, 5)
 
     boards: list[np.ndarray] = []
     movers: list[int] = []
@@ -88,13 +104,14 @@ def generate_dataset(
     num_games: int,
     seed: int = 42,
     workers: int | None = None,
+    teachers: str = "mixed",
 ) -> dict[str, np.ndarray]:
     """Generate a reproducible Connect-4 dataset using multiprocessing."""
     if num_games < 1:
         raise ValueError("num_games must be at least 1.")
 
     n_workers = workers or max(1, (os.cpu_count() or 2) - 1)
-    tasks = [(i, seed + i) for i in range(num_games)]
+    tasks = [(i, seed + i, teachers) for i in range(num_games)]
 
     all_boards: list[np.ndarray] = []
     all_players: list[int] = []
@@ -133,10 +150,12 @@ def save_dataset(dataset: dict[str, np.ndarray], path: Path) -> None:
     np.savez_compressed(path, **dataset)
 
 
-def benchmark_rate(sample_games: int = 8, seed: int = 42, workers: int | None = None) -> float:
+def benchmark_rate(
+    sample_games: int = 8, seed: int = 42, workers: int | None = None, teachers: str = "mixed"
+) -> float:
     """Measure throughput (games/sec) on a small sample using multiprocessing."""
     t0 = time.perf_counter()
-    generate_dataset(sample_games, seed=seed, workers=workers)
+    generate_dataset(sample_games, seed=seed, workers=workers, teachers=teachers)
     elapsed = max(1e-6, time.perf_counter() - t0)
     return sample_games / elapsed
 
@@ -147,6 +166,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--games", type=int, default=120, help="Number of games to simulate.")
     parser.add_argument("--seed", type=int, default=42, help="Base random seed.")
     parser.add_argument("--workers", type=int, default=None, help="Worker process count.")
+    parser.add_argument(
+        "--teachers",
+        choices=["mixed", "ab", "fast"],
+        default="mixed",
+        help="Teacher pairing mode: 'mixed' (ab-d5 + mcts-1000), 'ab' (ab-d4/d5), or 'fast' (ab-d3 + mcts-300).",
+    )
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="Output .npz path.")
     parser.add_argument(
         "--benchmark",
@@ -162,18 +187,18 @@ def main(argv: list[str] | None = None) -> None:
     n_workers = args.workers or max(1, (os.cpu_count() or 2) - 1)
 
     if args.benchmark:
-        rate = benchmark_rate(sample_games=8, seed=args.seed, workers=n_workers)
+        rate = benchmark_rate(sample_games=8, seed=args.seed, workers=n_workers, teachers=args.teachers)
         est_for_games = args.games / rate
         max_15m = int(rate * 900)
         print(
-            f"Benchmark ({n_workers} workers): {rate:.2f} games/sec | "
+            f"Benchmark ({n_workers} workers, teachers={args.teachers}): {rate:.2f} games/sec | "
             f"Est. for {args.games} games: {est_for_games:.1f}s | "
             f"Max in ~15 min: ~{max_15m} games"
         )
         return
 
     t0 = time.perf_counter()
-    dataset = generate_dataset(args.games, seed=args.seed, workers=n_workers)
+    dataset = generate_dataset(args.games, seed=args.seed, workers=n_workers, teachers=args.teachers)
     save_dataset(dataset, args.out)
     elapsed = time.perf_counter() - t0
     print(

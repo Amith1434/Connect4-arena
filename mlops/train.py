@@ -1,4 +1,4 @@
-"""Train Connect4Net on generated self-play/bot data and log to MLflow."""
+"""Train Connect4Net on generated bot data and log to MLflow."""
 
 from __future__ import annotations
 
@@ -37,6 +37,25 @@ def _augment_horizontal_flip(
     )
 
 
+def _load_combined_datasets(
+    data_paths: list[Path],
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Load and concatenate one or more .npz dataset files."""
+    boards_list, players_list, moves_list, values_list = [], [], [], []
+    for path in data_paths:
+        raw = np.load(path)
+        boards_list.append(raw["boards"])
+        players_list.append(raw["players"])
+        moves_list.append(raw["moves"])
+        values_list.append(raw["values"])
+    return (
+        np.concatenate(boards_list, axis=0),
+        np.concatenate(players_list, axis=0),
+        np.concatenate(moves_list, axis=0),
+        np.concatenate(values_list, axis=0),
+    )
+
+
 def _evaluate_loader(
     model: Connect4Net,
     loader: DataLoader,
@@ -67,22 +86,19 @@ def _evaluate_loader(
 
 
 def train_model(
-    data_path: Path = DEFAULT_DATA,
+    data_path: Path | list[Path] = DEFAULT_DATA,
     model_out: Path = DEFAULT_MODEL,
-    epochs: int = 20,
+    epochs: int = 30,
     batch_size: int = 128,
     lr: float = 1e-3,
     seed: int = 42,
 ) -> dict[str, float]:
-    """Train Connect4Net with an 80/20 split, log to MLflow, and save best weights."""
+    """Train Connect4Net with an 80/20 split, cosine LR, and MLflow logging."""
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
 
-    raw = np.load(data_path)
-    boards = raw["boards"]
-    players = raw["players"]
-    moves = raw["moves"]
-    values = raw["values"]
+    paths = [data_path] if isinstance(data_path, Path) else list(data_path)
+    boards, players, moves, values = _load_combined_datasets(paths)
 
     n_total = len(moves)
     perm = rng.permutation(n_total)
@@ -118,9 +134,10 @@ def train_model(
         shuffle=False,
     )
 
-    model = Connect4Net(channels=64)
-    optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=1e-4)
-    ce_loss = nn.CrossEntropyLoss()
+    model = Connect4Net(channels=64, dropout=0.1)
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=5e-4)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
+    ce_loss = nn.CrossEntropyLoss(label_smoothing=0.05)
     mse_loss = nn.MSELoss()
 
     model_out.parent.mkdir(parents=True, exist_ok=True)
@@ -130,7 +147,7 @@ def train_model(
     best_val_loss = float("inf")
     best_val_acc = 0.0
 
-    with mlflow.start_run(run_name="connect4_cnn"):
+    with mlflow.start_run(run_name="connect4_resnet"):
         mlflow.log_params(
             {
                 "epochs": epochs,
@@ -141,6 +158,7 @@ def train_model(
                 "train_samples_aug": len(y_train_m),
                 "val_samples": len(y_val_m),
                 "channels": 64,
+                "arch": "ResNet2",
             }
         )
 
@@ -162,6 +180,7 @@ def train_model(
                 tr_correct += int((logits.argmax(dim=1) == yb_move).sum().item())
                 tr_count += bs
 
+            scheduler.step()
             tr_loss = tr_loss_sum / tr_count
             tr_acc = tr_correct / tr_count
             val_loss, val_acc, val_mse = _evaluate_loader(model, val_loader, ce_loss, mse_loss)
@@ -197,9 +216,15 @@ def train_model(
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parse CLI arguments for training Connect4Net."""
     parser = argparse.ArgumentParser(description="Train Connect4Net on CPU.")
-    parser.add_argument("--data", type=Path, default=DEFAULT_DATA, help="Input .npz path.")
+    parser.add_argument(
+        "--data",
+        type=Path,
+        nargs="+",
+        default=[DEFAULT_DATA],
+        help="Input .npz dataset path(s).",
+    )
     parser.add_argument("--out", type=Path, default=DEFAULT_MODEL, help="Output .pt path.")
-    parser.add_argument("--epochs", type=int, default=20, help="Training epochs.")
+    parser.add_argument("--epochs", type=int, default=30, help="Training epochs.")
     parser.add_argument("--batch-size", type=int, default=128, help="Batch size.")
     parser.add_argument("--lr", type=float, default=1e-3, help="Learning rate.")
     parser.add_argument("--seed", type=int, default=42, help="Random seed.")

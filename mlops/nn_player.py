@@ -30,12 +30,32 @@ def _ordered_legal(board: np.ndarray) -> list[int]:
     return [c for c in CENTER_ORDER if c in legal]
 
 
-def _nn_value(model: Connect4Net, board: np.ndarray, player: int) -> int:
-    """Evaluate board from player's perspective using the NN value head."""
+def _policy_ordered_legal(model: Connect4Net, board: np.ndarray, player: int) -> list[int]:
+    """Order legal columns by policy logit descending for faster alpha-beta pruning."""
+    legal = _ordered_legal(board)
+    x = torch.from_numpy(encode_board(board, player)).unsqueeze(0)
+    with torch.no_grad():
+        logits, _ = model(x)
+    scores = logits.squeeze(0).numpy()
+    return sorted(legal, key=lambda c: float(scores[c]), reverse=True)
+
+
+def _nn_value(
+    model: Connect4Net,
+    board: np.ndarray,
+    player: int,
+    tt: dict[bytes, int],
+) -> int:
+    """Evaluate board from player's perspective using the NN value head with caching."""
+    key = board.tobytes()
+    if key in tt:
+        return tt[key]
     x = torch.from_numpy(encode_board(board, player)).unsqueeze(0)
     with torch.no_grad():
         _, val = model(x)
-    return int(round(float(val.item()) * 1000.0))
+    score = int(round(float(val.item()) * 1000.0))
+    tt[key] = score
+    return score
 
 
 def _nn_alphabeta(
@@ -46,13 +66,14 @@ def _nn_alphabeta(
     maximizing: bool,
     alpha: int,
     beta: int,
+    tt: dict[bytes, int],
 ) -> int:
     """Depth-limited alpha-beta search using NN value head at leaf nodes."""
     moves = _ordered_legal(board)
     if not moves:
         return 0
     if depth == 0:
-        return _nn_value(model, board, player)
+        return _nn_value(model, board, player, tt)
 
     current = player if maximizing else other_player(player)
     if maximizing:
@@ -61,7 +82,7 @@ def _nn_alphabeta(
             next_board, row = drop(board, col, current)
             if check_win_at(next_board, row, col, current):
                 return WIN_SCORE + depth
-            score = _nn_alphabeta(model, next_board, depth - 1, player, False, alpha, beta)
+            score = _nn_alphabeta(model, next_board, depth - 1, player, False, alpha, beta, tt)
             best = max(best, score)
             alpha = max(alpha, best)
             if alpha >= beta:
@@ -73,7 +94,7 @@ def _nn_alphabeta(
         next_board, row = drop(board, col, current)
         if check_win_at(next_board, row, col, current):
             return -WIN_SCORE - depth
-        score = _nn_alphabeta(model, next_board, depth - 1, player, True, alpha, beta)
+        score = _nn_alphabeta(model, next_board, depth - 1, player, True, alpha, beta, tt)
         best = min(best, score)
         beta = min(beta, best)
         if alpha >= beta:
@@ -82,7 +103,7 @@ def _nn_alphabeta(
 
 
 def nn_player_from_model(
-    model: Connect4Net, mode: str = "hybrid", depth: int = 3
+    model: Connect4Net, mode: str = "hybrid", depth: int = 4
 ) -> PlayerFn:
     """Create a (board, player) -> column function from an already-loaded model."""
     if mode not in ("policy", "hybrid"):
@@ -100,8 +121,9 @@ def nn_player_from_model(
         return int(np.argmax(mask))
 
     def _hybrid_fn(board: np.ndarray, player: int) -> int:
-        """Select best column using alpha-beta search with NN value leaves."""
-        moves = _ordered_legal(board)
+        """Select best column using policy-ordered alpha-beta with NN value leaves."""
+        moves = _policy_ordered_legal(model, board, player)
+        tt: dict[bytes, int] = {}
         best_col = moves[0]
         best_score = -WIN_SCORE * 10
         for col in moves:
@@ -116,6 +138,7 @@ def nn_player_from_model(
                 False,
                 -WIN_SCORE * 10,
                 WIN_SCORE * 10,
+                tt,
             )
             if score > best_score:
                 best_score = score
@@ -126,7 +149,7 @@ def nn_player_from_model(
 
 
 def nn_player(
-    model_path: Path | str, mode: str = "hybrid", depth: int = 3
+    model_path: Path | str, mode: str = "hybrid", depth: int = 4
 ) -> PlayerFn:
     """Load model_path and return a Connect-4 player function (board, player) -> col."""
     model = load_model(model_path)
